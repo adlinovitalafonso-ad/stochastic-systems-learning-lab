@@ -10,8 +10,8 @@ st.set_page_config(page_title="Stochastic Systems Learning Lab", page_icon="📊
 APP_TITLE = "Stochastic Systems Learning Lab"
 
 try:
-    STUDENT_ACCESS_CODE = st.secrets[""]
-    FACULTY_ACCESS_CODE = st.secrets[""]
+    STUDENT_ACCESS_CODE = st.secrets["STUDENT_ACCESS_CODE"]
+    FACULTY_ACCESS_CODE = st.secrets["FACULTY_ACCESS_CODE"]
 except KeyError:
     st.error("Access settings are not configured. Add STUDENT_ACCESS_CODE and FACULTY_ACCESS_CODE in Streamlit Secrets.")
     st.stop()
