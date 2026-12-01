@@ -335,6 +335,70 @@ else:
         Wq = lam/(mu*(mu-lam))
         st.dataframe(pd.DataFrame({"Measure":["ρ","L","Lq",f"W ({unit}s)",f"Wq ({unit}s)"],"Value":[rho,L,Lq,W,Wq]}), use_container_width=True)
     N = st.number_input(f"Number of {entity.lower()} to simulate", 10, 5000, 200, 10)
+
     if st.button("Run queue simulation"):
-        log_event("Queueing","Run simulation",scenario=scenario,details=f"entity={entity}; server={server}; lambda={lam}; mu={mu}; n={N}")
-        st.success("Queueing simulation recorded.")
+        log_event(
+            "Queueing",
+            "Run simulation",
+            scenario=scenario,
+            details=f"entity={entity}; server={server}; lambda={lam}; mu={mu}; n={N}"
+        )
+
+        rng = np.random.default_rng()
+        interarrival_times = rng.exponential(1 / lam, int(N))
+        arrival_times = np.cumsum(interarrival_times)
+        service_times = rng.exponential(1 / mu, int(N))
+
+        service_start_times = np.zeros(int(N))
+        departure_times = np.zeros(int(N))
+
+        for i in range(int(N)):
+            if i == 0:
+                service_start_times[i] = arrival_times[i]
+            else:
+                service_start_times[i] = max(arrival_times[i], departure_times[i - 1])
+            departure_times[i] = service_start_times[i] + service_times[i]
+
+        waiting_times = service_start_times - arrival_times
+        time_in_system = departure_times - arrival_times
+
+        sim_df = pd.DataFrame({
+            "Customer": np.arange(1, int(N) + 1),
+            "Inter-arrival Time": interarrival_times,
+            "Arrival Time": arrival_times,
+            "Service Time": service_times,
+            "Service Start": service_start_times,
+            "Departure Time": departure_times,
+            "Waiting Time": waiting_times,
+            "Time in System": time_in_system
+        })
+
+        st.success("Queue simulation completed and recorded.")
+        st.subheader("Simulation Results")
+        st.dataframe(sim_df.head(50), use_container_width=True)
+
+        c1, c2, c3 = st.columns(3)
+        with c1:
+            st.metric("Simulated average waiting time", f"{waiting_times.mean():.4f} {unit.lower()}(s)")
+        with c2:
+            st.metric("Simulated average time in system", f"{time_in_system.mean():.4f} {unit.lower()}(s)")
+        with c3:
+            st.metric("Maximum observed waiting time", f"{waiting_times.max():.4f} {unit.lower()}(s)")
+
+        if lam < mu:
+            st.subheader("Theory vs Simulation")
+            compare_df = pd.DataFrame({
+                "Measure": ["Average waiting time Wq", "Average time in system W"],
+                "Theoretical": [Wq, W],
+                "Simulated": [waiting_times.mean(), time_in_system.mean()]
+            })
+            st.dataframe(compare_df, use_container_width=True)
+
+        st.subheader("Observed Waiting Times")
+        fig, ax = plt.subplots(figsize=(9, 4))
+        ax.plot(np.arange(1, len(waiting_times) + 1), waiting_times)
+        ax.set_xlabel(entity)
+        ax.set_ylabel(f"Waiting time ({unit})")
+        ax.set_title(f"{scenario}: Waiting Time by {entity.rstrip('s')}")
+        ax.grid(alpha=0.25)
+        st.pyplot(fig)
