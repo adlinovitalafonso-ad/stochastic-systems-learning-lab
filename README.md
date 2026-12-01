@@ -1,123 +1,130 @@
-# Stochastic Systems Learning Lab v2
+# Stochastic Systems Learning Lab
 
-Adds compulsory student login fields (name, institutional email, roll no., section), activity logging, and a faculty analytics dashboard.
+An interactive Streamlit application developed to help students understand stochastic systems through hands-on exploration of:
 
-## Run locally
+- Discrete-Time Markov Chains (DTMC)
+- Continuous-Time Markov Chains (CTMC)
+- Queueing Theory using the M/M/1 model
 
-```bat
-cd /d D:\MMAIO\StochasticLab
+The application is designed for classroom use in Mathematical Modelling for AI and Optimization, particularly for students of Business Analytics.
+
+## Purpose
+
+Stochastic-process concepts can often appear abstract when studied only through equations and transition matrices. This application allows students to define their own business scenarios and observe how stochastic models behave over time.
+
+The learning flow is:
+
+**Business Scenario → States → Transitions / Rates → System Evolution → Long-Run Behaviour → Managerial Interpretation**
+
+## Features
+
+### Discrete-Time Markov Chain
+
+Students can define their own scenario, specify state names, enter an initial state distribution, define the transition matrix, calculate future state distributions, examine `P^n`, observe convergence over successive periods, calculate the steady-state distribution, and track the behaviour of an individual state over time.
+
+The DTMC model uses the row-stochastic convention:
+
+`X_(n+1) = X_n P`
+
+and the steady-state condition:
+
+`πP = π`
+
+### Continuous-Time Markov Chain
+
+Students can define their own CTMC scenario, specify states, enter transition rates, automatically construct the generator matrix `Q`, examine exit rates, calculate mean holding times, view next-state probabilities conditional on leaving a state, calculate the long-run distribution, and simulate an event path in continuous time.
+
+The steady-state condition is:
+
+`πQ = 0`
+
+The event-path simulation helps students observe that transitions in a CTMC may occur at irregular points in continuous time.
+
+### Queueing Theory
+
+The application includes an M/M/1 queueing model.
+
+Students can define what is arriving, what provides the service, the arrival rate `λ`, and the service rate `μ`.
+
+The application calculates utilization, average number in the system, average number waiting, average time in the system, and average waiting time.
+
+Students can also simulate arrivals and service and compare simulated behaviour with theoretical queueing measures.
+
+## User-Defined Scenarios
+
+The application is not restricted to a particular example.
+
+Students can explore scenarios such as customer retention and churn, credit-risk migration, employee movement, subscription behaviour, inventory states, healthcare states, website or customer journeys, loan-processing queues, customer-service systems, and API or server requests.
+
+This allows the same mathematical models to be connected to different business and analytics applications.
+
+## Student Information
+
+Before using the learning lab, students provide:
+
+- Name
+- Institutional email
+- Roll number
+- Section
+
+This enables classroom usage to be associated with individual students.
+
+## Learning Analytics
+
+The application records relevant learning interactions such as:
+
+- Model used
+- Scenario selected
+- Analysis or simulation performed
+- Date and time of activity
+- Student roll number
+- Section
+
+A faculty analytics dashboard provides an overview of student engagement, including:
+
+- Number of students using the application
+- Usage by section
+- Usage of DTMC, CTMC, and Queueing modules
+- Individual student activity
+- Last activity
+- Downloadable activity data
+
+## Technology
+
+The application is developed using:
+
+- Python
+- Streamlit
+- NumPy
+- Pandas
+- Matplotlib
+
+## Running the Application Locally
+
+Install the required packages:
+
+```bash
 python -m pip install -r requirements.txt
+```
+
+Run the application:
+
+```bash
 python -m streamlit run app.py
 ```
 
-## Analytics storage
-This version stores `student_profiles.csv` and `activity_log.csv` inside a local `data` folder. This is fine for local testing. For a deployed Streamlit Community Cloud classroom app, use persistent storage such as Google Sheets, Supabase, or PostgreSQL before relying on analytics long-term.
+The application will open in a web browser.
 
-## Faculty access
-Change `FACULTY_EMAILS` near the top of `app.py` to the email address(es) that should see the Faculty Analytics page.
-
-
-## Faculty access code
-
-The Faculty Analytics dashboard now requires both:
-- an email listed in `FACULTY_EMAILS`, and
-- the `FACULTY_ACCESS_CODE`.
-
-Change the default code in `app.py` before deployment:
-
-```python
-FACULTY_ACCESS_CODE = "[faculty code]"
-```
-
-For a production deployment, store the code in Streamlit secrets rather than keeping it directly in the source code.
-
-
-## Student access code
-
-Students now pass through two stages:
-
-1. Enter the shared Student Access Code.
-2. Enter compulsory profile details:
-   - Full Name
-   - Institutional Email
-   - Roll No.
-   - Section
-   - Analytics acknowledgement
-
-Default student access code in this version:
-
-```python
-STUDENT_ACCESS_CODE = "[student code]"
-```
-
-Change this before deployment.
-
-## Security note
-
-If the GitHub repository is public, do **not** keep real student or faculty access codes directly in `app.py`, because anyone can read them in the source code.
-
-For live deployment, use Streamlit Secrets, for example:
-
-```toml
-STUDENT_ACCESS_CODE = "your-secret-student-code"
-FACULTY_ACCESS_CODE = "your-secret-faculty-code"
-```
-
-and in Python:
-
-```python
-STUDENT_ACCESS_CODE = st.secrets["STUDENT_ACCESS_CODE"]
-FACULTY_ACCESS_CODE = st.secrets["FACULTY_ACCESS_CODE"]
-```
-
-
-## Secure access codes with Streamlit Secrets
-
-The application no longer contains student or faculty access codes in `app.py`.
-
-It reads:
-
-```python
-STUDENT_ACCESS_CODE = st.secrets["STUDENT_ACCESS_CODE"]
-FACULTY_ACCESS_CODE = st.secrets["FACULTY_ACCESS_CODE"]
-```
-
-### Local use
-
-Create this file on your computer:
+## Files
 
 ```text
-.streamlit/secrets.toml
+app.py
+requirements.txt
+README.md
 ```
 
-Put your real values in it:
+## Educational Objective
 
-```toml
-STUDENT_ACCESS_CODE = "your-student-code"
-FACULTY_ACCESS_CODE = "your-faculty-code"
-```
+The application is intended to move students beyond merely solving stochastic-model equations.
 
-The repository `.gitignore` excludes `.streamlit/secrets.toml`, so the real codes should not be committed to GitHub.
-
-### Streamlit Community Cloud
-
-After deploying the GitHub repository:
-
-1. Open the app in Streamlit Community Cloud.
-2. Open the app settings.
-3. Open **Secrets**.
-4. Add:
-
-```toml
-STUDENT_ACCESS_CODE = "your-student-code"
-FACULTY_ACCESS_CODE = "your-faculty-code"
-```
-
-5. Save the secrets and restart/redeploy the app if required.
-
-### Important
-
-- Do not put the real codes in `app.py`.
-- Do not put the real codes in `README.md`.
-- Do not commit `.streamlit/secrets.toml`.
-- `secrets.toml.example` contains placeholders only and is safe to commit.
+The objective is to help them understand what the states represent, how transitions occur, how systems evolve over time, why long-run behaviour is useful, and how stochastic models can support business and analytics decisions.
