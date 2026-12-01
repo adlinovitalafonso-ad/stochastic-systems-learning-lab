@@ -2,8 +2,212 @@ import streamlit as st
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+from pathlib import Path
+from datetime import datetime
+import re
 
 st.set_page_config(page_title='Stochastic Systems Learning Lab', page_icon='📊', layout='wide')
+
+
+# -----------------------------
+# Student login + analytics
+# -----------------------------
+DATA_DIR = Path('data')
+DATA_DIR.mkdir(exist_ok=True)
+PROFILE_FILE = DATA_DIR / 'student_profiles.csv'
+ACTIVITY_FILE = DATA_DIR / 'activity_log.csv'
+
+PROFILE_COLUMNS = ['email','name','roll_no','section','first_login','last_login']
+ACTIVITY_COLUMNS = ['timestamp','email','name','roll_no','section','model','scenario','action','details']
+SECTION_OPTIONS = ['A','B','C']
+FACULTY_EMAILS = {'adlinovitalafonso@gim.ac.in'}  # change if needed
+ROLL_RE = re.compile(r'^[A-Za-z0-9/-]{3,30}$')
+
+
+def _ensure_csv(path, columns):
+    if not path.exists():
+        pd.DataFrame(columns=columns).to_csv(path, index=False)
+
+
+def _read_csv(path, columns):
+    _ensure_csv(path, columns)
+    try:
+        return pd.read_csv(path, dtype=str).fillna('')
+    except Exception:
+        return pd.DataFrame(columns=columns)
+
+
+def _now():
+    return datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+
+
+def save_or_update_profile(student):
+    df = _read_csv(PROFILE_FILE, PROFILE_COLUMNS)
+    email = student['email'].lower()
+    ts = _now()
+    mask = df['email'].str.lower() == email
+    if mask.any():
+        idx = df.index[mask][0]
+        df.loc[idx, ['name','roll_no','section','last_login']] = [
+            student['name'], student['roll_no'], student['section'], ts
+        ]
+    else:
+        row = {
+            'email': email,
+            'name': student['name'],
+            'roll_no': student['roll_no'],
+            'section': student['section'],
+            'first_login': ts,
+            'last_login': ts,
+        }
+        df = pd.concat([df, pd.DataFrame([row])], ignore_index=True)
+    df.to_csv(PROFILE_FILE, index=False)
+
+
+def log_event(model, action, scenario='', details=''):
+    if 'student' not in st.session_state:
+        return
+    s = st.session_state.student
+    df = _read_csv(ACTIVITY_FILE, ACTIVITY_COLUMNS)
+    row = {
+        'timestamp': _now(),
+        'email': s['email'],
+        'name': s['name'],
+        'roll_no': s['roll_no'],
+        'section': s['section'],
+        'model': model,
+        'scenario': scenario,
+        'action': action,
+        'details': details,
+    }
+    df = pd.concat([df, pd.DataFrame([row])], ignore_index=True)
+    df.to_csv(ACTIVITY_FILE, index=False)
+
+
+# Login gate. All four fields are compulsory.
+if 'student' not in st.session_state:
+    st.title('📊 Stochastic Systems Learning Lab')
+    st.subheader('Student Login')
+    st.write('Please enter your details. All fields are compulsory.')
+
+    with st.form('student_login'):
+        name = st.text_input('Full Name *')
+        email = st.text_input('Institutional Email *')
+        roll_no = st.text_input('Roll No. *')
+        section = st.selectbox('Section *', ['Select section'] + SECTION_OPTIONS)
+        consent = st.checkbox('I understand that my app usage will be recorded for classroom learning analytics.')
+        submitted = st.form_submit_button('Enter Learning Lab')
+
+    if submitted:
+        errors = []
+        email_n = email.strip().lower()
+        roll_n = roll_no.strip().upper()
+        if not name.strip():
+            errors.append('Full Name is required.')
+        if not email_n or '@' not in email_n or '.' not in email_n.split('@')[-1]:
+            errors.append('Please enter a valid institutional email address.')
+        if not roll_n:
+            errors.append('Roll No. is required.')
+        elif not ROLL_RE.match(roll_n):
+            errors.append('Roll No. may contain only letters, numbers, / or -.')
+        if section == 'Select section':
+            errors.append('Section is required.')
+        if not consent:
+            errors.append('Please acknowledge the learning analytics notice.')
+
+        profiles = _read_csv(PROFILE_FILE, PROFILE_COLUMNS)
+        if roll_n and not profiles.empty:
+            same_roll = profiles[profiles['roll_no'].str.upper() == roll_n]
+            if not same_roll.empty and same_roll.iloc[0]['email'].lower() != email_n:
+                errors.append('This Roll No. is already linked to another email address.')
+
+        if errors:
+            for e in errors:
+                st.error(e)
+        else:
+            st.session_state.student = {
+                'name': name.strip(),
+                'email': email_n,
+                'roll_no': roll_n,
+                'section': section,
+            }
+            save_or_update_profile(st.session_state.student)
+            log_event('System', 'Login', details='Entered learning lab')
+            st.rerun()
+    st.stop()
+
+student = st.session_state.student
+st.sidebar.success(
+    f"{student['name']}\n\nRoll: {student['roll_no']}\n\nSection: {student['section']}"
+)
+
+is_faculty = student['email'].lower() in {e.lower() for e in FACULTY_EMAILS}
+nav_options = ['Learning Lab'] + (['Faculty Analytics'] if is_faculty else [])
+nav_page = st.sidebar.radio('Navigation', nav_options)
+
+if st.sidebar.button('Logout'):
+    log_event('System', 'Logout', details='Logged out')
+    del st.session_state.student
+    st.rerun()
+
+if nav_page == 'Faculty Analytics':
+    st.title('📈 Faculty Analytics Dashboard')
+    profiles = _read_csv(PROFILE_FILE, PROFILE_COLUMNS)
+    activity = _read_csv(ACTIVITY_FILE, ACTIVITY_COLUMNS)
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric('Registered students', profiles['roll_no'].nunique() if not profiles.empty else 0)
+    c2.metric('Recorded activities', len(activity))
+    c3.metric('Sections represented', profiles['section'].nunique() if not profiles.empty else 0)
+    model_activity = activity[activity['model'].isin(['DTMC','CTMC','Queueing'])] if not activity.empty else activity
+    c4.metric('Models used', model_activity['model'].nunique() if not model_activity.empty else 0)
+
+    if not profiles.empty:
+        st.subheader('Students by Section')
+        sec = profiles.groupby('section')['roll_no'].nunique().reset_index(name='Students')
+        st.dataframe(sec, use_container_width=True)
+
+    if not activity.empty:
+        st.subheader('Model Usage')
+        if not model_activity.empty:
+            mc = model_activity.groupby('model').size().reset_index(name='Actions')
+            st.bar_chart(mc.set_index('model'))
+
+        st.subheader('Student Activity Summary')
+        summary = activity.groupby(['roll_no','name','email','section'], as_index=False).agg(
+            total_actions=('action','count'), last_active=('timestamp','max')
+        )
+        for m in ['DTMC','CTMC','Queueing']:
+            counts = activity[activity['model'] == m].groupby('roll_no').size().rename(m)
+            summary = summary.merge(counts, how='left', left_on='roll_no', right_index=True)
+            summary[m] = summary[m].fillna(0).astype(int)
+        summary = summary.sort_values(['section','roll_no'])
+        st.dataframe(summary, use_container_width=True)
+
+        st.subheader('Filter Activity Log')
+        a,b,c = st.columns(3)
+        with a:
+            sec_filter = st.selectbox('Section filter', ['All'] + sorted([x for x in activity['section'].unique() if x]))
+        with b:
+            model_filter = st.selectbox('Model filter', ['All'] + sorted([x for x in activity['model'].unique() if x]))
+        with c:
+            roll_filter = st.text_input('Roll No. contains')
+
+        filtered = activity.copy()
+        if sec_filter != 'All':
+            filtered = filtered[filtered['section'] == sec_filter]
+        if model_filter != 'All':
+            filtered = filtered[filtered['model'] == model_filter]
+        if roll_filter.strip():
+            filtered = filtered[filtered['roll_no'].str.contains(roll_filter.strip(), case=False, na=False)]
+
+        st.dataframe(filtered, use_container_width=True)
+        st.download_button('Download activity log', filtered.to_csv(index=False).encode('utf-8'), 'stochastic_lab_activity.csv', 'text/csv')
+        st.download_button('Download student profiles', profiles.to_csv(index=False).encode('utf-8'), 'stochastic_lab_students.csv', 'text/csv')
+    else:
+        st.info('No activity recorded yet.')
+    st.stop()
+
 st.title('📊 Stochastic Systems Learning Lab')
 st.caption('User-defined DTMC, CTMC, and M/M/1 queueing models for classroom exploration.')
 
@@ -152,6 +356,10 @@ if mode == 'DTMC':
     ax2.grid(alpha=0.25)
     st.pyplot(fig2)
 
+    if st.button('Record DTMC analysis'):
+        log_event('DTMC', 'Run analysis', scenario=scenario, details=f'period={target}; states={states}; time_unit={time_unit}')
+        st.success('DTMC analysis recorded.')
+
 elif mode == 'CTMC':
     st.header('Continuous-Time Markov Chain')
     st.write('Use when transitions can occur at any instant rather than only at fixed observation periods.')
@@ -198,7 +406,7 @@ elif mode == 'CTMC':
                 if i != j:
                     embedded[i, j] = Q[i, j] / nu
     st.dataframe(pd.DataFrame(hold_rows), use_container_width=True)
-    st.write('If the process leaves a state, where does it go next?')
+    st.write('Probability of next state, conditional on leaving the current state')
     st.dataframe(pd.DataFrame(np.round(embedded, 6), index=states, columns=states), use_container_width=True)
 
     st.subheader('4. Long-run distribution')
@@ -210,6 +418,7 @@ elif mode == 'CTMC':
     start = st.selectbox('Starting state', states)
     events = st.number_input('Number of transitions', 1, 100, 15, 1)
     if st.button('Simulate CTMC path'):
+        log_event('CTMC', 'Simulate path', scenario=scenario, details=f'start={start}; events={events}; states={states}; time_unit={time_unit}')
         rng = np.random.default_rng()
         cur = states.index(start)
         t = 0.0
@@ -246,6 +455,7 @@ else:
         entity = st.text_input('What is arriving?', 'Customers')
         server = st.text_input('Who/what serves them?', 'Service Agent')
     with c2:
+        scenario = st.text_input('Scenario name', 'Service System')
         unit = st.text_input('Time unit', 'Hour')
 
     st.subheader('1. Rates')
@@ -274,6 +484,7 @@ else:
     st.subheader('3. Simulate arrivals and service')
     N = st.number_input(f'Number of {entity.lower()} to simulate', 10, 5000, 200, 10)
     if st.button('Run queue simulation'):
+        log_event('Queueing', 'Run simulation', scenario=scenario, details=f'entity={entity}; server={server}; lambda={lam}; mu={mu}; n={N}')
         rng = np.random.default_rng()
         inter = rng.exponential(1 / lam, int(N))
         arrivals = np.cumsum(inter)
