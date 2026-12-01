@@ -16,7 +16,7 @@ except KeyError:
     st.error("Access settings are not configured. Add STUDENT_ACCESS_CODE and FACULTY_ACCESS_CODE in Streamlit Secrets.")
     st.stop()
 
-FACULTY_EMAILS = {""}
+FACULTY_EMAILS = {"adlinovitalafonso@gim.ac.in"}
 SECTION_OPTIONS = ["A", "B", "C"]
 
 DATA_DIR = Path("data")
